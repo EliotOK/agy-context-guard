@@ -1,0 +1,90 @@
+{
+  "thresholds": {
+    "warnTokens": 60000,
+    "compactTokens": 90000,
+    "criticalTokens": 120000,
+    "resetRatio": 0.75,
+    "hardStopAtCritical": false,
+    "maxCompactionsBeforeSwitch": 3,
+    "compactionDetectDropRatio": 0.30,
+    "compactionDetectMinDropTokens": 25000
+  },
+  "modelThresholds": {
+    "gemini-4-neon": {
+      "warnTokens": null,
+      "compactTokens": 420000,
+      "criticalTokens": null
+    }
+  },
+  "cacheDropAlert": {
+    "enabled": true,
+    "minPrevTokens": 20000,
+    "dropBelowPercent": 30.0
+  },
+  "autoCheckpoint": {
+    "enabled": true,
+    "minTokens": 25000,
+    "minSteps": 6
+  },
+  "commandGuard": {
+    "enabled": true,
+    "mode": "targeted",
+    "maxLines": 60,
+    "maxBytes": 4096,
+    "headLines": 15,
+    "tailLines": 45,
+    "maxLineBytes": 1024,
+    "stripAnsi": true,
+    "errorExtractMaxLines": 24,
+    "errorContextAfterLines": 5,
+    "maxLogFiles": 50,
+    "maxLogAgeDays": 7,
+    "skipIfDaemon": true,
+    "skipPatterns": [
+      "^\\s*$",
+      "(?:^|[;&|\\s])(vim|nvim|vi|nano|less|more|top|htop|man|watch|ssh|tmux|screen|fzf)(?:\\s|$)",
+      "AGY_CG_WRAPPED=1",
+      "cmd_capture\\.py",
+      "scratch/cmd_logs/cmd_"
+    ],
+    "dangerousPatterns": [
+      "(?:^|[;&|\\s])sudo(?:\\s|$)",
+      "\\brm\\s+[^;|&\\n]*-[a-zA-Z]*[rf]",
+      "\\bgit\\s+(push\\s+[^;|&\\n]*(--force|-f)|reset\\s+--hard|clean\\s+-[a-zA-Z]*f)",
+      "\\b(mkfs|dd|diskutil\\s+erase|shutdown|reboot|killall)\\b",
+      "\\|\\s*(sh|bash|zsh)\\b"
+    ],
+    "verboseCommands": [
+      "pytest", "python", "python3", "uv", "pip", "pip3",
+      "npm", "npx", "pnpm", "yarn", "bun", "node", "deno", "tsc", "eslint", "vitest", "jest", "playwright",
+      "cargo", "rustc", "go", "golangci-lint", "make", "cmake", "ninja", "bazel", "gradle", "mvn",
+      "swift", "xcodebuild", "clang", "gcc", "g++",
+      "rg", "grep", "egrep", "fgrep", "ag", "find", "fd", "tree", "cat", "sed", "awk", "jq",
+      "curl", "wget", "docker", "kubectl", "helm", "terraform", "ansible",
+      "git"
+    ],
+    "excludeSimpleCommands": [
+      "cd", "pwd", "echo", "printf", "mkdir", "touch",
+      "rm", "mv", "cp", "chmod", "chown", "which", "command",
+      "export", "true", "false", "uname", "date", "whoami", "id",
+      "wc", "head", "tail", "dirname", "basename", "realpath", "stat"
+    ]
+  },
+  "readFileGuard": {
+    "enabled": true,
+    "maxUnboundedBytes": 32768,
+    "maxUnboundedLines": 450,
+    "defaultWindowLines": 300,
+    "generatedFileWindowLines": 60,
+    "generatedFileNames": [
+      "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock",
+      "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "composer.lock", "Gemfile.lock", "go.sum"
+    ],
+    "generatedFileSuffixes": [
+      ".min.js", ".min.css", ".bundle.js", ".chunk.js", ".map", ".pb.go", "_pb2.py", "_pb2_grpc.py"
+    ]
+  },
+  "uiNotice": {
+    "showMarkdownBanner": true
+  }
+}

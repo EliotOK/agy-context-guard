@@ -1,0 +1,21 @@
+# Local benchmark runs, Harbor logs, and chart generator scratch
+bench/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Local runtime scratch & logs
+scratch/
+*.log
+.env
+.env.*
+
+# macOS / Editor
+.DS_Store
+.idea/
+.vscode/
