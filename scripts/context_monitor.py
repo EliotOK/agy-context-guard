@@ -572,7 +572,7 @@ def main() -> int:
                 "   - `## Open Hypotheses`\n"
                 "   - `## Failed Approaches`\n"
                 "   - `## Next Atomic Steps`\n"
-                "2. Run `python3 {cg} handoff-pack --transcript {transcript} --handoff {handoff} --output {pack}` "
+                "2. Run `{py} {cg} handoff-pack --transcript {transcript} --handoff {handoff} --output {pack}` "
                 "to cross-check file paths against git/workspace and generate `{pack}`.\n"
                 "3. End your reply with this exact copy-ready prompt for the new thread:\n"
                 "{one_liner}"
@@ -583,6 +583,7 @@ def main() -> int:
                 thresh=_fmt_k(threshold_val),
                 hit=hit_rate,
                 handoff=str(handoff_path),
+                py="python" if sys.platform == "win32" else "python3",
                 cg=str(cg_script),
                 transcript=str(transcript_path),
                 pack=str(handoff_pack_path),

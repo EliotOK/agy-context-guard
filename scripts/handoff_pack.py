@@ -41,6 +41,8 @@ def _clean_path_candidate(raw: str) -> Optional[str]:
         return None
     if s.startswith("file://"):
         s = s[len("file://") :]
+        if os.name == "nt" and re.match(r"^/[A-Za-z]:", s):
+            s = s[1:]
     if any(s.startswith(pfx) for pfx in ("http://", "https://", "mailto:", "conversation://", "#")):
         return None
     if any(bad in s for bad in (" ", "\t", "&&", "||", "|", ";", "$(", "*", "?", "<", ">", "...")):
@@ -61,10 +63,10 @@ def _clean_path_candidate(raw: str) -> Optional[str]:
 
     p = Path(s)
     ext = p.suffix.lower()
-    has_slash = "/" in s
+    has_slash = ("/" in s) or ("\\" in s)
     if not has_slash and ext not in KNOWN_FILE_EXTS:
         return None
-    if has_slash and not ext and not s.startswith(("/", "./", "../")):
+    if has_slash and not ext and not s.startswith(("/", "./", "../", ".\\", "..\\")) and not re.match(r"^[A-Za-z]:[\\/]", s):
         # Avoid false positives like "WARN/CRITICAL" or "0/3" or "a/b"
         if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", s) and not any(ch in s for ch in (".", "_")):
             return None
@@ -178,7 +180,7 @@ def verify_handoff_paths(
             rel_match = False
             if repo_root is not None:
                 try:
-                    rel_e = str(abs_e.relative_to(repo_root.resolve()))
+                    rel_e = abs_e.relative_to(repo_root.resolve()).as_posix()
                     if rel_e in omitted_git_files:
                         rel_match = True
                 except ValueError:

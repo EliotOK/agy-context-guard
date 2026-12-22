@@ -238,16 +238,96 @@ def _ensure_t3_plugin_enabled(cfg_dir: Path) -> None:
             dst_manifest.write_text(json.dumps(dst_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _probe_python(candidate: str) -> bool:
+    """Return True if `candidate` launches a real Python 3.9+ interpreter (not a Store stub)."""
+    if not candidate:
+        return False
+    resolved = shutil.which(candidate)
+    if not resolved and not Path(candidate).is_file():
+        return False
+    try:
+        proc = subprocess.run(
+            [resolved or candidate, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)"],
+            capture_output=True,
+            timeout=5,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _resolve_hook_python() -> str:
+    """Pick the most portable working Python 3.9+ command for installed hooks.json."""
+    preferred = ("python", "python3") if os.name == "nt" else ("python3", "python")
+    for name in preferred:
+        if _probe_python(name):
+            return name
+    exe = sys.executable or preferred[0]
+    if " " in exe and not (exe.startswith('"') and exe.endswith('"')):
+        return '"{}"'.format(exe)
+    return exe
+
+
+def _patch_staged_hooks_python(hooks_path: Path, py_cmd: str) -> int:
+    """Rewrite `python3 ./scripts/...` or `python ./scripts/...` in staged hooks.json."""
+    if not hooks_path.is_file():
+        return 0
+    data = json.loads(hooks_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return 0
+
+    changed = 0
+
+    def _rewrite_handler(handler: Any) -> None:
+        nonlocal changed
+        if not isinstance(handler, dict):
+            return
+        cmd = handler.get("command")
+        if not isinstance(cmd, str):
+            return
+        for prefix in ("python3 ", "python "):
+            if cmd.startswith(prefix) and "./scripts/" in cmd:
+                new_cmd = "{} {}".format(py_cmd, cmd[len(prefix) :].lstrip())
+                if new_cmd != cmd:
+                    handler["command"] = new_cmd
+                    changed += 1
+                break
+
+    for spec in data.values():
+        if not isinstance(spec, dict):
+            continue
+        for event, entries in spec.items():
+            if event == "enabled" or not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                if isinstance(entry.get("hooks"), list):
+                    for h in entry["hooks"]:
+                        _rewrite_handler(h)
+                else:
+                    _rewrite_handler(entry)
+
+    if changed:
+        hooks_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return changed
+
+
 def cmd_sync(args: argparse.Namespace) -> int:
     """Validate and install clean plugin bundle to agy CLI (~/.gemini) and T3 Code isolated gemini-dirs."""
+    agy_exe = shutil.which("agy") or "agy"
+    hook_py = _resolve_hook_python()
     with tempfile.TemporaryDirectory(prefix="agy_cg_stage_") as stage_tmp:
         staged = Path(stage_tmp) / PLUGIN_DIR_NAME
         _copy_plugin_dir(PLUGIN_ROOT, staged)
+        patched = _patch_staged_hooks_python(staged / "hooks.json", hook_py)
+        if patched:
+            print("Configured {} hook command(s) to use `{}`".format(patched, hook_py))
 
-        r1 = subprocess.run(["agy", "plugin", "validate", str(staged), "--strict"])
+        r1 = subprocess.run([agy_exe, "plugin", "validate", str(staged), "--strict"])
         if r1.returncode != 0:
             return r1.returncode
-        r2 = subprocess.run(["agy", "plugin", "install", str(staged)])
+        r2 = subprocess.run([agy_exe, "plugin", "install", str(staged)])
         if r2.returncode != 0:
             return r2.returncode
 

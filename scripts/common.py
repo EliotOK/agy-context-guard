@@ -7,6 +7,7 @@ import copy
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -151,7 +152,7 @@ def resolve_scratch_dir(payload: Dict[str, Any], subdir: Optional[str] = None) -
     if plugin_data:
         candidates.append(Path(plugin_data) / "scratch")
 
-    candidates.append(Path("/tmp") / "agy-context-guard")
+    candidates.append(Path(tempfile.gettempdir()) / "agy-context-guard")
 
     for base in candidates:
         target = base / subdir if subdir else base
@@ -161,7 +162,7 @@ def resolve_scratch_dir(payload: Dict[str, Any], subdir: Optional[str] = None) -
         except OSError:
             continue
 
-    fallback = Path("/tmp") / "agy-context-guard"
+    fallback = Path(tempfile.gettempdir()) / "agy-context-guard"
     if subdir:
         fallback = fallback / subdir
     fallback.mkdir(parents=True, exist_ok=True)

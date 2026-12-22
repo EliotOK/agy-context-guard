@@ -26,8 +26,9 @@ USER_REQ_RE = re.compile(r"<user_request>(.*?)</user_request>", re.DOTALL | re.I
 OUTER_REQ_RE = re.compile(r"<USER_REQUEST>(.*?)</USER_REQUEST>", re.DOTALL)
 EXIT_CODE_RE = re.compile(r"Command exited with code\s+(-?\d+)")
 CMD_LOG_PATH_RE = re.compile(
-    r"((?:/[^\s\"'<>()]+)?/scratch/cmd_logs/cmd_[^\s\"'<>()]+\.log"
-    r"|/tmp/agy-context-guard/cmd_logs/cmd_[^\s\"'<>()]+\.log)"
+    r"((?:[A-Za-z]:[\\/][^\s\"'<>()]+|/[^\s\"'<>()]+)?[\\/]scratch[\\/]cmd_logs[\\/]cmd_[^\s\"'<>()]+\.log"
+    r"|/tmp/agy-context-guard/cmd_logs/cmd_[^\s\"'<>()]+\.log"
+    r"|[A-Za-z]:[\\/][^\s\"'<>()]+[\\/]agy-context-guard[\\/]cmd_logs[\\/]cmd_[^\s\"'<>()]+\.log)"
 )
 WRAPPED_B64_RE = re.compile(r"--b64\s+['\"]?([A-Za-z0-9+/=]+)['\"]?")
 
@@ -48,7 +49,7 @@ def _unquote_arg(val: Any) -> str:
 
 def _unwrap_command_display(cmd: str) -> str:
     """If a recorded command was wrapped by cmd_guard.py, decode its original command."""
-    if "AGY_CG_WRAPPED=1" in cmd and "--b64" in cmd:
+    if ("AGY_CG_WRAPPED" in cmd or "cmd_capture.py" in cmd) and "--b64" in cmd:
         m = WRAPPED_B64_RE.search(cmd)
         if m:
             try:
@@ -78,6 +79,8 @@ def _run_git(cwd: Path, args: List[str], timeout: float = 3.0) -> Optional[str]:
             cwd=str(cwd),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
         if proc.returncode != 0:

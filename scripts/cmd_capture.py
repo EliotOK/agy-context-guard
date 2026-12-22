@@ -10,12 +10,16 @@ import base64
 import collections
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Deque, List, Optional, Tuple
+
+IS_WINDOWS = os.name == "nt"
 
 CHUNK_SIZE = 8192
 MAX_SINGLE_READ_LINE = 65536
@@ -29,13 +33,25 @@ ERROR_LINE_RE = re.compile(
 )
 
 
-def _pick_shell() -> str:
+def _pick_shell_argv(command: str) -> List[str]:
+    if IS_WINDOWS:
+        ps = shutil.which("powershell.exe") or shutil.which("pwsh.exe") or "powershell.exe"
+        wrapped_ps = (
+            command
+            + "\n$_cg_ok = $?\n"
+            + "if (-not $_cg_ok) {\n"
+            + "  if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n"
+            + "  exit 1\n"
+            + "}\n"
+            + "exit 0\n"
+        )
+        return [ps, "-NoProfile", "-NonInteractive", "-Command", wrapped_ps]
     if os.path.exists("/bin/zsh"):
-        return "/bin/zsh"
+        return ["/bin/zsh", "-c", command]
     env_shell = os.environ.get("SHELL", "")
     if env_shell and os.path.exists(env_shell):
-        return env_shell
-    return "/bin/sh"
+        return [env_shell, "-c", command]
+    return ["/bin/sh", "-c", command]
 
 
 def _prune_old_logs(log_dir: Path, max_files: int, max_age_days: int) -> None:
@@ -66,7 +82,7 @@ def _prune_old_logs(log_dir: Path, max_files: int, max_age_days: int) -> None:
 def _open_log_file(log_dir: Path, max_files: int, max_age_days: int) -> Optional[Path]:
     ts = time.strftime("%Y%m%d_%H%M%S")
     name = "cmd_{}_{}.log".format(ts, os.getpid())
-    for candidate_dir in (log_dir, Path("/tmp") / "agy-context-guard" / "cmd_logs"):
+    for candidate_dir in (log_dir, Path(tempfile.gettempdir()) / "agy-context-guard" / "cmd_logs"):
         try:
             candidate_dir.mkdir(parents=True, exist_ok=True)
             _prune_old_logs(candidate_dir, max_files=max_files, max_age_days=max_age_days)
@@ -139,29 +155,42 @@ def main() -> int:
     max_block_lines = max(error_context_after + 1, 10)
     head_byte_budget = max(768, int(max_bytes * 0.35))
 
-    shell = _pick_shell()
+    shell_argv = _pick_shell_argv(command)
     child_env = os.environ.copy()
     child_env["AGY_CG_WRAPPED"] = "1"
 
-    proc = subprocess.Popen(
-        [shell, "-c", command],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        env=child_env,
-        start_new_session=True,
-    )
+    popen_kwargs = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.STDOUT,
+        "env": child_env,
+    }
+    if IS_WINDOWS:
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(shell_argv, **popen_kwargs)
 
     interrupted_sig = [0]
 
-    def _forward_signal(signum: int, _frame: object) -> None:
-        interrupted_sig[0] = signum
-        try:
-            os.killpg(proc.pid, signum)
-        except OSError:
+    def _terminate_child(force: bool = False) -> None:
+        if not IS_WINDOWS and hasattr(os, "killpg"):
             try:
-                proc.send_signal(signum)
+                os.killpg(proc.pid, signal.SIGKILL if force else (interrupted_sig[0] or signal.SIGTERM))
+                return
             except OSError:
                 pass
+        try:
+            if force:
+                proc.kill()
+            else:
+                proc.terminate()
+        except OSError:
+            pass
+
+    def _forward_signal(signum: int, _frame: object) -> None:
+        interrupted_sig[0] = signum
+        _terminate_child(force=False)
 
     signal.signal(signal.SIGTERM, _forward_signal)
     signal.signal(signal.SIGINT, _forward_signal)
@@ -325,10 +354,7 @@ def main() -> int:
     try:
         returncode = proc.wait(timeout=2 if interrupted_sig[0] else None)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            pass
+        _terminate_child(force=True)
         returncode = proc.wait()
 
     if not overflowed:

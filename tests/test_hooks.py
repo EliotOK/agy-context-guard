@@ -16,6 +16,13 @@ from typing import Optional
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = PLUGIN_DIR / "scripts"
+IS_WINDOWS = os.name == "nt"
+
+
+def run_shell(cmd: str) -> list:
+    if IS_WINDOWS:
+        return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", cmd]
+    return ["/bin/zsh", "-c", cmd]
 
 
 def run_hook(script_name: str, payload: dict, env_extra: Optional[dict] = None) -> dict:
@@ -83,29 +90,34 @@ class TestCommandGuard(unittest.TestCase):
 
     def test_wraps_verbose_and_preserves_exit_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            if IS_WINDOWS:
+                cmd = """python -c "import sys; print('hello ' + chr(34) + 'world' + chr(34)); sys.exit(7)\""""
+            else:
+                cmd = "python3 -c \"print('hello \\\"world\\\"'); import sys; sys.exit(7)\""
             res = run_hook("cmd_guard.py", {
                 "artifactDirectoryPath": tmp,
                 "toolCall": {
                     "name": "run_command",
-                    "args": {"CommandLine": "python3 -c \"print('hello \\\"world\\\"'); import sys; sys.exit(7)\""},
+                    "args": {"CommandLine": cmd},
                 },
             })
             self.assertNotIn("decision", res)
-            proc = subprocess.run(["/bin/zsh", "-c", res["overwrite"]["CommandLine"]], capture_output=True, text=True)
+            proc = subprocess.run(run_shell(res["overwrite"]["CommandLine"]), capture_output=True, text=True)
             self.assertEqual(proc.returncode, 7)
             self.assertEqual(proc.stdout.strip(), 'hello "world"')
 
     def test_streams_head_live_before_command_exits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            py_cmd = "python" if IS_WINDOWS else "python3"
             res = run_hook("cmd_guard.py", {
                 "artifactDirectoryPath": tmp,
                 "toolCall": {
                     "name": "run_command",
-                    "args": {"CommandLine": "python3 -u -c \"import time; print('READY_NOW', flush=True); time.sleep(5)\""},
+                    "args": {"CommandLine": '{} -u -c "import time; print(\'READY_NOW\', flush=True); time.sleep(5)"'.format(py_cmd)},
                 },
             })
             proc = subprocess.Popen(
-                ["/bin/zsh", "-c", res["overwrite"]["CommandLine"]],
+                run_shell(res["overwrite"]["CommandLine"]),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -117,7 +129,7 @@ class TestCommandGuard(unittest.TestCase):
                 self.assertEqual(first_line.strip(), "READY_NOW")
                 self.assertLess(time.monotonic() - t0, 2.5)
             finally:
-                proc.send_signal(signal.SIGTERM)
+                proc.terminate()
                 proc.wait(timeout=5)
                 if proc.stdout is not None:
                     proc.stdout.close()
@@ -140,11 +152,12 @@ class TestCommandGuard(unittest.TestCase):
             )
             script_file = Path(tmp) / "emit.py"
             script_file.write_text(script, encoding="utf-8")
+            py_cmd = "python" if IS_WINDOWS else "python3"
             res = run_hook("cmd_guard.py", {
                 "artifactDirectoryPath": tmp,
-                "toolCall": {"name": "run_command", "args": {"CommandLine": "python3 {}".format(script_file)}},
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "{} {}".format(py_cmd, script_file)}},
             })
-            proc = subprocess.run(["/bin/zsh", "-c", res["overwrite"]["CommandLine"]], capture_output=True, text=True)
+            proc = subprocess.run(run_shell(res["overwrite"]["CommandLine"]), capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0)
             self.assertNotIn("\x1b[", proc.stdout)
             self.assertIn("progress 100%\n", proc.stdout)
@@ -174,11 +187,12 @@ class TestCommandGuard(unittest.TestCase):
                 p = log_dir / "cmd_20260101_00000{}_1.log".format(idx)
                 p.write_text("old\n", encoding="utf-8")
                 os.utime(p, (time.time() - 100 + idx, time.time() - 100 + idx))
+            py_cmd = "python" if IS_WINDOWS else "python3"
             res = run_hook("cmd_guard.py", {
                 "artifactDirectoryPath": tmp,
-                "toolCall": {"name": "run_command", "args": {"CommandLine": "python3 -c \"for i in range(200): print(f'row-{i}')\""}},
+                "toolCall": {"name": "run_command", "args": {"CommandLine": '{} -c "for i in range(200): print(f\'row-{{i}}\')"'.format(py_cmd)}},
             }, env_extra={"AGY_CONTEXT_GUARD_CONFIG": str(cfg_path)})
-            subprocess.run(["/bin/zsh", "-c", res["overwrite"]["CommandLine"]], capture_output=True, check=True)
+            subprocess.run(run_shell(res["overwrite"]["CommandLine"]), capture_output=True, check=True)
             self.assertLessEqual(len(list(log_dir.glob("cmd_*.log"))), 4)
 
 
@@ -618,6 +632,73 @@ class TestFactualCheckpointAndHandoffPack(unittest.TestCase):
             self.assertIn("[exit=0]", pack_txt)
             self.assertIn(str(tpath.resolve()), pack_txt)
             self.assertIn(summary["one_liner"], pack_txt)
+
+
+class TestCrossPlatformSupport(unittest.TestCase):
+    def test_patch_staged_hooks_python_rewrites_all_events(self) -> None:
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        import cg_config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks_file = Path(tmp) / "hooks.json"
+            hooks_file.write_text(
+                (PLUGIN_DIR / "hooks.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            changed = cg_config._patch_staged_hooks_python(hooks_file, '"C:/Program Files/Python/python.exe"')
+            self.assertEqual(changed, 4)
+            data = json.loads(hooks_file.read_text(encoding="utf-8"))
+            pre_cmds = [g["hooks"][0]["command"] for g in data["agy-context-guard"]["PreToolUse"]]
+            self.assertEqual(pre_cmds, [
+                '"C:/Program Files/Python/python.exe" ./scripts/cmd_guard.py',
+                '"C:/Program Files/Python/python.exe" ./scripts/read_guard.py',
+            ])
+            self.assertEqual(
+                data["agy-context-guard"]["PreInvocation"][0]["command"],
+                '"C:/Program Files/Python/python.exe" ./scripts/context_monitor.py',
+            )
+            self.assertEqual(
+                data["agy-context-guard"]["Stop"][0]["command"],
+                '"C:/Program Files/Python/python.exe" ./scripts/auto_checkpoint.py',
+            )
+
+    def test_auto_checkpoint_matches_windows_log_and_powershell_wrap(self) -> None:
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        import auto_checkpoint
+
+        win_log = r"C:\Users\alice\.gemini\antigravity\brain\abc\scratch\cmd_logs\cmd_20261222_120000_42.log"
+        self.assertEqual(auto_checkpoint.CMD_LOG_PATH_RE.findall("saved to: " + win_log), [win_log])
+
+        import base64
+        orig = "pytest -q tests/"
+        b64 = base64.b64encode(orig.encode("utf-8")).decode("ascii")
+        ps_wrapped = "$env:AGY_CG_WRAPPED='1'; & 'python' 'cmd_capture.py' --b64 '{}'; exit $LASTEXITCODE".format(b64)
+        self.assertEqual(auto_checkpoint._unwrap_command_display(ps_wrapped), orig)
+
+    def test_handoff_pack_cleans_windows_paths(self) -> None:
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        import handoff_pack
+
+        refs = handoff_pack.extract_referenced_paths(
+            "See `src\\app.py:12` and [notes](file:///D:/repo/notes.md#L3-L8)."
+        )
+        self.assertIn("src\\app.py", refs)
+        self.assertTrue(any(r.endswith("D:/repo/notes.md") for r in refs))
+
+    def test_cmd_guard_windows_powershell_rules(self) -> None:
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        import cmd_guard
+
+        orig_win = cmd_guard.IS_WINDOWS
+        try:
+            cmd_guard.IS_WINDOWS = True
+            cfg = {"mode": "targeted", "excludeSimpleCommands": ["cd"], "verboseCommands": ["pytest", "python"]}
+            self.assertFalse(cmd_guard._should_wrap("Remove-Item -Recurse -Force ./dist", cfg))
+            self.assertFalse(cmd_guard._should_wrap("Get-ChildItem | Select-Object -First 20", cfg))
+            self.assertFalse(cmd_guard._should_wrap("$env:AGY_CG_WRAPPED='1'; & python x.py", cfg))
+            self.assertTrue(cmd_guard._should_wrap(r"C:\Miniforge3\python.exe -m pytest", cfg))
+        finally:
+            cmd_guard.IS_WINDOWS = orig_win
 
 
 if __name__ == "__main__":

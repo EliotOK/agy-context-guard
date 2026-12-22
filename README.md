@@ -69,6 +69,8 @@ agy plugin list
 python3 scripts/cg_config.py sync --skip-t3
 ```
 
+> **Windows 说明**：支持 **Windows PowerShell 5.1 / 7+** 与 **macOS / Linux（`zsh` / `sh`）** 开箱通用。Windows 上请用 `python` 代替上面的 `python3`（若 `python3` 指向 Microsoft Store 空别名）：`python scripts/cg_config.py sync` 会自动探测可用的 Python 3.9+ 解释器并写入安装副本的 `hooks.json`，无需手动修改仓库文件。
+
 ---
 
 ## 实测表现（Docker 端到端 A/B 对照）
@@ -98,7 +100,7 @@ python3 scripts/cg_config.py sync --skip-t3
 - `gemini-4-neon*`：仅 `420,000` 触发一次 `/compact` 提醒，累计 `3` 次压缩后提示换线程。
 - 其他模型默认：`warn 60k` / `compact 90k` / `critical 120k`。
 
-你可以通过 CLI 随时覆盖配置（写入 `~/.gemini/config/agy-context-guard.user.json`，不污染仓库文件）：
+你可以通过 CLI 随时覆盖配置（写入 `~/.gemini/config/context-guard.json`，不污染仓库文件）：
 
 ```bash
 # 查看当前生效配置或指定模型阈值
@@ -117,7 +119,7 @@ python3 scripts/cg_config.py handoff-pack \
   --transcript /path/to/transcript.jsonl \
   --output scratch/HANDOFF_PACK.md
 
-# 运行单元测试（23 项）
+# 运行单元测试（27 项）
 python3 -m unittest discover -s tests -v
 ```
 
@@ -140,7 +142,7 @@ agy-context-guard/
 │   ├── cg_config.py          # CLI 配置、状态查询、核验与一键安装同步
 │   └── common.py             # 配置分层加载与公共工具
 ├── tests/
-│   └── test_hooks.py         # 23 项端到端与边界单元测试
+│   └── test_hooks.py         # 27 项端到端、跨平台与边界单元测试
 ├── assets/                   # 架构图与 Docker A/B 实测图
 ├── docs/
 │   └── PUBLISH_POST.md       # 公开平台分享文章草稿
