@@ -1,6 +1,6 @@
 # 我给 Google Antigravity (`agy`) 写了一个零前缀税的上下文治理插件：实测大日志降峰 16.3%，KV Cache 零损耗
 
-> 项目地址：`https://github.com/EliotOK/agy-context-guard`（协议：MIT-NC）
+> 项目地址：`https://github.com/EliotOK/agy-context-guard`（协议：MIT + NO CLAUDE / `MITNC-1.0`）
 
 如果你日常重度使用 Google Antigravity（`agy` CLI 或 T3 Code）跑长程 Coding 任务，大概率踩过这三个坑：
 
@@ -77,4 +77,4 @@ python3 scripts/cg_config.py sync
 
 同步脚本会自动跑 `agy plugin validate --strict`，并同时安装启用到原生 `agy` CLI（`~/.gemini`）和 T3 Code 的 Antigravity Provider 目录。
 
-项目以 **MIT-NC**（非商业开源）协议发布，欢迎试用、提 Issue 或交流你在长程 Coding Agent 上下文管理上的实践！
+项目以 **MIT + NO CLAUDE (`MITNC-1.0`)** 协议发布，欢迎试用、提 Issue 或交流你在长程 Coding Agent 上下文管理上的实践！

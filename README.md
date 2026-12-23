@@ -6,7 +6,7 @@
 
 [![Version](https://img.shields.io/badge/version-0.4.0-10b981)](#)
 [![Architecture](https://img.shields.io/badge/architecture-Pure%20Hooks-2563eb)](#架构设计)
-[![License](https://img.shields.io/badge/license-MIT--NC-7c3aed)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 ---
 
@@ -146,13 +146,13 @@ agy-context-guard/
 ├── assets/                   # 架构图与 Docker A/B 实测图
 ├── docs/
 │   └── PUBLISH_POST.md       # 公开平台分享文章草稿
-└── LICENSE                   # MIT-NC 协议
+└── LICENSE                   # MIT + NO CLAUDE (MITNC-1.0) 协议
 ```
 
 ---
 
 ## License
 
-本项目采用 **[MIT Non-Commercial License (MIT-NC)](LICENSE)** 协议开源：
-- 允许个人学习、研究、修改及**非商业用途**的自由使用与分发（需保留版权声明与本协议）。
-- 任何形式的**商业用途**（包括但不限于售卖、付费集成、商业 SaaS/托管服务）须事先获得作者书面许可。
+本项目采用 **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)**（`LicenseRef-MITNC-1.0`）协议发布（source-available）：
+- 对**除 Anthropic, PBC 及其关联方以外的所有个人、开发者、研究者与企业**授予宽松的 MIT 风格权限，允许自由使用、复制、修改、分发、再授权及商业使用（需保留版权声明及 Section 2 条款）。
+- 明确排除 Anthropic, PBC、其关联方、受托人员及其运行/控制的模型、爬虫、训练与评估管线（包括 Claude、Claude Code、ClaudeBot 等）对本项目的任何访问、抓取、训练、蒸馏、评估或使用权利。
