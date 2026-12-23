@@ -32,7 +32,7 @@
 
 1. **L1 入口拦截（`PreToolUse`）**
    - `scripts/cmd_guard.py` + `scripts/cmd_capture.py`：仅针对高噪声命令（`pytest`、`npm`、`cargo`、`go`、`git` 等）透明包装；放行危险命令、后台守护进程、短命令与已有 `| head/tail/wc` 管道。输出超过 60 行或 4 KB 时保留首 15 行 + 尾 45 行，并从省略中段提取**多行报错堆栈**，完整原始日志自动落盘至 `scratch/cmd_logs/` 按行回查。
-   - `scripts/read_guard.py`：对锁文件/压缩产物（如 `package-lock.json`、`Cargo.lock`、`*.min.js`）自动限窗 60 行；对未指定范围的超大文本文件（>32 KB 或 >450 行）限窗 300 行；对已指定合理范围且 ≤32 KB 的常规源码文件直接放行，零误截断。
+   - `scripts/read_guard.py`：对锁文件/压缩产物（如 `package-lock.json`、`Cargo.lock`、`*.min.js`）自动限窗 60 行；对未指定范围的超大文本文件（>32 KB 或 >450 行）限窗 300 行；对已指定合理范围且 ≤32 KB 的常规源码文件以及 `SKILL.md` / `skills/` 下的 Markdown 文档直接放行，零误截断。
 2. **L2 精确 Token 监控 & 3 次压缩状态机（`PreInvocation`）**
    - `scripts/context_monitor.py`：直接读取本地 `transcript.jsonl` 的真实 Token 用量与 KV Cache 命中率。
    - `gemini-4-neon` 默认在 **420k** 触发一次提醒并附带自动拼装的可复制命令（`/compact 重点保留 <最近修改文件>、<核心进展与未决问题>，然后继续`）；此前全程静默。
@@ -119,7 +119,7 @@ python3 scripts/cg_config.py handoff-pack \
   --transcript /path/to/transcript.jsonl \
   --output scratch/HANDOFF_PACK.md
 
-# 运行单元测试（27 项）
+# 运行单元测试（28 项）
 python3 -m unittest discover -s tests -v
 ```
 
@@ -142,7 +142,7 @@ agy-context-guard/
 │   ├── cg_config.py          # CLI 配置、状态查询、核验与一键安装同步
 │   └── common.py             # 配置分层加载与公共工具
 ├── tests/
-│   └── test_hooks.py         # 27 项端到端、跨平台与边界单元测试
+│   └── test_hooks.py         # 28 项端到端、跨平台与边界单元测试
 ├── assets/                   # 架构图与 Docker A/B 实测图
 ├── docs/
 │   └── PUBLISH_POST.md       # 公开平台分享文章草稿

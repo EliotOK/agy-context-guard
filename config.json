@@ -76,6 +76,15 @@
     "maxUnboundedLines": 450,
     "defaultWindowLines": 300,
     "generatedFileWindowLines": 60,
+    "exemptFileNames": [
+      "SKILL.md"
+    ],
+    "exemptPathSegments": [
+      "skills"
+    ],
+    "exemptMarkdownExtensions": [
+      ".md", ".mdx"
+    ],
     "generatedFileNames": [
       "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock",
       "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "composer.lock", "Gemfile.lock", "go.sum"

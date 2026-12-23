@@ -29,6 +29,20 @@ def _is_generated_or_lockfile(target: Path, rg: dict) -> bool:
     return False
 
 
+def _is_exempt_skill_doc(target: Path, rg: dict) -> bool:
+    """Exempt SKILL.md and markdown reference docs under skills/ so long skills load cleanly."""
+    exempt_names = {str(n).lower() for n in rg.get("exemptFileNames", ["SKILL.md"])}
+    if target.name.lower() in exempt_names:
+        return True
+    exempt_exts = {str(e).lower() for e in rg.get("exemptMarkdownExtensions", [".md", ".mdx"])}
+    exempt_dirs = {str(d).lower() for d in rg.get("exemptPathSegments", ["skills"])}
+    if target.suffix.lower() in exempt_exts and exempt_dirs:
+        parent_parts = {part.lower() for part in target.parent.parts}
+        if parent_parts & exempt_dirs:
+            return True
+    return False
+
+
 def _measure_slice(
     path: Path,
     start_line: int,
@@ -100,6 +114,10 @@ def main() -> int:
         return 0
 
     is_generated = _is_generated_or_lockfile(target, rg)
+    if not is_generated and _is_exempt_skill_doc(target, rg):
+        emit_json({})
+        return 0
+
     max_bytes = int(rg.get("maxUnboundedBytes", 32768))
     max_lines = int(rg.get("maxUnboundedLines", 450))
     window_lines = int(rg.get("generatedFileWindowLines", 60)) if is_generated else int(rg.get("defaultWindowLines", 300))

@@ -8,7 +8,7 @@ import os
 import re
 import shlex
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import List, Set
 
 from common import emit_json, load_config, read_hook_stdin, resolve_scratch_dir
@@ -37,14 +37,14 @@ def _ps_quote(value: str) -> str:
 
 
 def _norm_cmd_name(token: str) -> str:
-    name = Path(token).name
     if IS_WINDOWS:
+        name = PureWindowsPath(token).name
         lower = name.lower()
         for ext in (".exe", ".cmd", ".bat"):
             if lower.endswith(ext):
                 return lower[: -len(ext)]
         return lower
-    return name
+    return Path(token).name
 
 
 def _safe_split(cmd: str) -> List[str]:
@@ -179,6 +179,8 @@ def _should_wrap(cmd: str, cg: dict) -> bool:
     verbose: Set[str] = {s.lower() if IS_WINDOWS else s for s in cg.get("verboseCommands", [])}
     cmd_head = first
     for tok in tokens:
+        if IS_WINDOWS and tok == "&":
+            continue
         if "=" in tok and not tok.startswith("-") and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tok):
             continue
         cmd_head = _norm_cmd_name(tok)
@@ -186,7 +188,7 @@ def _should_wrap(cmd: str, cg: dict) -> bool:
 
     if cmd_head in verbose:
         return True
-    if cmd_head.startswith("./") or cmd_head.endswith((".sh", ".py")):
+    if cmd_head.startswith("./") or cmd_head.endswith((".sh", ".py", ".ps1")):
         return True
     return False
 

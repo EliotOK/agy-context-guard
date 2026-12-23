@@ -269,6 +269,41 @@ class TestReadGuard(unittest.TestCase):
             })
             self.assertEqual(res_lock["overwrite"], {"StartLine": 1, "EndLine": 60})
 
+    def test_exempts_long_skill_markdown_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            long_md = "".join("## Section {:03d}\nDetailed skill instruction text here.\n".format(i) for i in range(450))
+
+            # Long SKILL.md anywhere must pass through untouched
+            skill_md = Path(tmp) / "my-skill" / "SKILL.md"
+            skill_md.parent.mkdir(parents=True, exist_ok=True)
+            skill_md.write_text(long_md, encoding="utf-8")
+            self.assertEqual(
+                run_hook("read_guard.py", {"toolCall": {"name": "read_file", "args": {"Path": str(skill_md)}}}),
+                {},
+            )
+
+            # Long markdown reference doc inside skills/ must pass through untouched
+            ref_md = Path(tmp) / "skills" / "deep-research" / "references" / "guide.md"
+            ref_md.parent.mkdir(parents=True, exist_ok=True)
+            ref_md.write_text(long_md, encoding="utf-8")
+            self.assertEqual(
+                run_hook("read_guard.py", {"toolCall": {"name": "read_file", "args": {"Path": str(ref_md)}}}),
+                {},
+            )
+
+            # Regular large markdown outside skills/ is still clamped
+            normal_md = Path(tmp) / "docs" / "CHANGELOG.md"
+            normal_md.parent.mkdir(parents=True, exist_ok=True)
+            normal_md.write_text(long_md, encoding="utf-8")
+            res_normal = run_hook("read_guard.py", {"toolCall": {"name": "read_file", "args": {"Path": str(normal_md)}}})
+            self.assertEqual(res_normal["overwrite"], {"StartLine": 1, "EndLine": 300})
+
+            # Lockfile inside skills/ is still clamped aggressively
+            skill_lock = Path(tmp) / "skills" / "deep-research" / "package-lock.json"
+            skill_lock.write_text("".join('  "pkg{}": "1.0.0",\n'.format(i) for i in range(200)), encoding="utf-8")
+            res_lock = run_hook("read_guard.py", {"toolCall": {"name": "read_file", "args": {"Path": str(skill_lock)}}})
+            self.assertEqual(res_lock["overwrite"], {"StartLine": 1, "EndLine": 60})
+
 
 class TestContextMonitorStateMachine(unittest.TestCase):
     def _write_transcript(self, path: Path, entries: list) -> None:
@@ -697,6 +732,7 @@ class TestCrossPlatformSupport(unittest.TestCase):
             self.assertFalse(cmd_guard._should_wrap("Get-ChildItem | Select-Object -First 20", cfg))
             self.assertFalse(cmd_guard._should_wrap("$env:AGY_CG_WRAPPED='1'; & python x.py", cfg))
             self.assertTrue(cmd_guard._should_wrap(r"C:\Miniforge3\python.exe -m pytest", cfg))
+            self.assertTrue(cmd_guard._should_wrap(r"& 'C:\Miniforge3\python.exe' -m pytest", cfg))
         finally:
             cmd_guard.IS_WINDOWS = orig_win
 
